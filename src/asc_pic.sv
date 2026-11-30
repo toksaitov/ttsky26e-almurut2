@@ -1,10 +1,10 @@
 // The interrupt controller (PIC) of Almurut II: it collects the requests
 // of the devices and tells the CPU which one to serve.
 //
-//   line 0   the timer; a request is one pulse and is kept until served
-//   line 1   the keyboard controller; the same
-//   line 2   the devices of the RP2040; a level, held by the RP2040 until
-//            the kernel has served its device
+//   line 0 the timer; a request is one pulse and is kept until served
+//   line 1 the keyboard controller; the same
+//   line 2 the devices of the bridge; a level, held by the bridge until
+//          the kernel has served its device
 //
 // A request waits in irr_q whatever the mask says, so a request that
 // comes while its line is masked is served once the line is open. The
@@ -18,11 +18,11 @@
 //
 // Ports of the CPU's port space:
 //
-//   0x20 write   the command: 0 makes the next data byte the mask, 1 the
-//                offset of the vectors; after any other byte the data
-//                port takes nothing
-//   0x21 write   the mask (a set bit closes a line) or the offset
-//   0x21 read    the mask (the CPU reads imr)
+//   0x20 write the command: 0 makes the next data byte the mask, 1 the
+//              offset of the vectors; after any other byte the data
+//              port takes nothing
+//   0x21 write the mask (a set bit closes a line) or the offset
+//   0x21 read  the mask (the CPU reads imr)
 module asc_pic (
     input  logic       clk,
     input  logic       rst,
@@ -40,7 +40,7 @@ module asc_pic (
     localparam logic [7:0] PORT_CMD  = 8'h20;
     localparam logic [7:0] PORT_DATA = 8'h21;
 
-    localparam logic [7:0] RESET_VEC_OFF = 8'd8;  // the vectors below belong to the exceptions of the CPU
+    localparam logic [7:0] RESET_VEC_OFF = 8'd8; // the vectors below belong to the CPU's exceptions
 
     typedef enum logic [1:0] {
         AWAITS_IMR,

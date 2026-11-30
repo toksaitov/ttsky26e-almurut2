@@ -3,7 +3,7 @@
 //
 // The word (see the table of encodings in asc2-emulated/asc.h):
 //
-//   31            16 15  12 11   8 7      0
+//    31           16 15  12 11   8 7      0
 //   +---------------+------+------+--------+
 //   |      imm      |  ra  |  rb  | opcode |
 //   +---------------+------+------+--------+
@@ -21,8 +21,8 @@
 // word, so a number that is not an instruction today can become one in a
 // later chip.
 //
-// array is high for an instruction that names a register of the array.
-// A user program may run it only while the bit A of cr0 is set.
+// array is high for an instruction that reads or writes the registers of
+// the array. A user program may run it only while the bit A of cr0 is set.
 module asc_decoder #(
     parameter int DOT_ROWS = 3
 ) (
@@ -32,16 +32,16 @@ module asc_decoder #(
     output logic        array
 );
     // What a register field may hold
-    localparam logic [1:0] R_ZERO = 2'd0;  // zero: the field is not used
-    localparam logic [1:0] R_REG  = 2'd1;  // the number of a register
-    localparam logic [1:0] R_CTRL = 2'd2;  // the number of a control register
-    localparam logic [1:0] R_DOT  = 2'd3;  // the number of a register of the array
+    localparam logic [1:0] R_ZERO = 2'd0; // zero: the field is not used
+    localparam logic [1:0] R_REG  = 2'd1; // the number of a register
+    localparam logic [1:0] R_CTRL = 2'd2; // the number of a control register
+    localparam logic [1:0] R_DOT  = 2'd3; // the number of a register of the array
 
     // What the immediate field may hold
-    localparam logic [1:0] I_ZERO = 2'd0;  // zero: the field is not used
-    localparam logic [1:0] I_ANY  = 2'd1;  // any number
-    localparam logic [1:0] I_REG  = 2'd2;  // the number of a register
-    localparam logic [1:0] I_BYTE = 2'd3;  // a number from 0 to 255
+    localparam logic [1:0] I_ZERO = 2'd0; // zero: the field is not used
+    localparam logic [1:0] I_ANY  = 2'd1; // any number
+    localparam logic [1:0] I_REG  = 2'd2; // the number of a register
+    localparam logic [1:0] I_BYTE = 2'd3; // a number from 0 to 255
 
     localparam logic [3:0] REGS  = 4'd13;
     localparam logic [3:0] CTRLS = 4'd9;
@@ -113,7 +113,7 @@ module asc_decoder #(
                 ra_rule = R_REG;
                 rb_rule = R_REG;
             end
-            // li, lih, and the immediate forms of the row above
+            // li, lih, and the immediate forms of add to mul of the row above
             8'h90, 8'h91, 8'ha0, 8'ha1, 8'ha2, 8'ha3, 8'ha4, 8'ha5, 8'ha6, 8'ha7, 8'ha8,
             8'haa, 8'hab, 8'hac, 8'had: begin
                 rb_rule  = R_REG;

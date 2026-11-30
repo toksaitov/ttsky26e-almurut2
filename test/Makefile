@@ -2,7 +2,8 @@
 # See https://docs.cocotb.org/en/stable/quickstart.html for more info.
 #
 # `make` runs the test on the hardware description, `make GATES=yes` on the
-# gate netlist that the gds workflow copies to gate_level_netlist.v.
+# gate netlist that the gds workflow copies to gate_level_netlist.v. The
+# test reads GATES too: on the gates it runs fewer programs (test.py).
 
 # defaults
 SIM ?= icarus
@@ -17,14 +18,14 @@ ifneq ($(GATES),yes)
 
 # RTL simulation. Icarus Verilog cannot read the SystemVerilog of the chip,
 # so sv2v turns it into one file of Verilog first.
-SIM_BUILD				= sim_build/rtl
+SIM_BUILD       = sim_build/rtl
 CHIP_VERILOG    = $(PWD)/$(SIM_BUILD)/chip.v
 VERILOG_SOURCES += $(CHIP_VERILOG)
 
 else
 
 # Gate level simulation:
-SIM_BUILD				= sim_build/gl
+SIM_BUILD       = sim_build/gl
 COMPILE_ARGS    += -DGL_TEST
 COMPILE_ARGS    += -DFUNCTIONAL
 COMPILE_ARGS    += -DUSE_POWER_PINS
@@ -38,7 +39,7 @@ VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
 
 endif
 
-COMPILE_ARGS 		+= -g2012
+COMPILE_ARGS += -g2012
 
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v

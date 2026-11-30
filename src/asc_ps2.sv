@@ -5,9 +5,9 @@
 // valid while the clock wire is low, and the receiver takes each bit when
 // the clock wire falls:
 //
-//   kbd_clk   ~~~~\__/~~\__/~~\__/~~  ...  ~~\__/~~\__/~~~~~~
-//   kbd_data  ~~\_____X_____X_____X_  ...  _X_____X~~~~~~~~~~
-//                start  bit 0  bit 1        parity  stop
+//   kbd_clk   ~~~~\___/~~~\___/~~~\___/~~~  ...  ~~~\___/~~~\___/~~~~
+//   kbd_data  ~~\_______X=======X=======X=  ...  =X=======X~~~~~~~~~~
+//                 start   bit 0   bit 1             parity  stop
 //
 // The start bit is 0, then come the 8 bits of the byte from the lowest
 // one up, a parity bit that makes the number of ones in the 9 bits odd,
@@ -20,13 +20,16 @@
 // (asc_irq_filter.sv): a pulse of one or two samples is not a clock
 // edge.
 //
-// A keyboard that is unplugged in the middle of a byte must not shift
-// every later byte by the bits that have come. tick is high for one
-// clock in every 256. If the clock wire stays still for 2**TO_BITS ticks
-// inside a byte, the receiver drops the bits and waits for a start bit
-// again. A keyboard clocks a bit in less than 100 microseconds.
+// A keyboard that is unplugged in the middle of a byte must not shift every
+// later byte by the bits that have come. tick is high for one clock in
+// every 256. If the clock wire stays still for 2**TO_BITS ticks inside a
+// byte, the receiver drops the bits and waits for a start bit again. A
+// keyboard clocks a bit in at most 100 microseconds. The limit of 64 ticks
+// is 16384 clocks: 1.31 ms at 12.5 MHz, so that a broken byte is dropped
+// before the next one comes 2 ms later, and still 0.33 ms at 50 MHz, three
+// times a bit of the slowest keyboard.
 module asc_ps2 #(
-    parameter int TO_BITS = 7
+    parameter int TO_BITS = 6
 ) (
     input  logic       clk,
     input  logic       rst,

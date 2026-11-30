@@ -1,13 +1,13 @@
 // The arithmetic and logic unit of the Almurut II CPU. It has no
 // register: the result follows the inputs.
 //
-//   op        result
-//   ALU_ADD   x + y + carry_in
-//   ALU_SUB   x - y - carry_in
-//   ALU_AND   x & y
-//   ALU_OR    x | y
-//   ALU_XOR   x ^ y
-//   ALU_LIH   the low half of y above the low half of x
+//   op      result
+//   ALU_ADD x + y + carry_in
+//   ALU_SUB x - y - carry_in
+//   ALU_AND x & y
+//   ALU_OR  x | y
+//   ALU_XOR x ^ y
+//   ALU_LIH the low half of y above the low half of x
 //
 // One adder does both the addition and the subtraction. In two's
 // complement -y is ~y + 1, so x - y - carry_in is x + ~y + ~carry_in.

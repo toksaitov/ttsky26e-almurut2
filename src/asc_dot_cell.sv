@@ -11,11 +11,11 @@
 // The top bit of a signed byte counts as -128 and not as 128, so the
 // first step subtracts a where the other steps add it.
 //
-//   first  with step: the first step of a multiplication
-//   step   one step of the multiplication
-//   take   adds the sum of the left neighbor to the sum
-//   start  the value that the first step starts from, a signed byte
-//   half   with step: this step adds 1
+//   first with step: the first step of a multiplication
+//   step  one step of the multiplication
+//   take  adds the sum of the left neighbor to the sum
+//   start the value that the first step starts from, a signed byte
+//   half  with step: this step adds 1
 //
 // start and half are for the instruction learn (see asc_dot.sv). The
 // seven steps after the first one double start seven times, and a 1

@@ -7,29 +7,29 @@
 //
 // One instruction is done before the next one starts, in several clocks:
 //
-//   BOUNDARY  between two instructions: an interrupt is taken here, a
-//             halted CPU waits here, and stop holds the CPU here
-//   FETCH     starts the read of the instruction at ip
-//   DECODE    checks the instruction; a_q takes the first operand
-//   READ_B    b_q takes the second operand
-//   EXEC      the first step of the instruction, for most the only one
-//   WRITE     the destination register and the flags
-//   RETIRE    ip moves to the next instruction
+//   BOUNDARY between two instructions: an interrupt is taken here, a
+//            halted CPU waits here, and stop holds the CPU here
+//   FETCH    starts the read of the instruction at ip
+//   DECODE   checks the instruction; a_q takes the first operand
+//   READ_B   b_q takes the second operand
+//   EXEC     the first step of the instruction, for most the only one
+//   WRITE    the destination register and the flags
+//   RETIRE   ip moves to the next instruction
 //
 // Every access of memory goes through three states, which the fetch and
 // the accesses of data share:
 //
-//   XLATE      checks the address and looks for its translation
-//   BUS_START  hands a request to the bus unit
-//   BUS_WAIT   waits for the answer
+//   XLATE     checks the address and looks for its translation
+//   BUS_START hands a request to the bus unit
+//   BUS_WAIT  waits for the answer
 //
 // The registers of the datapath:
 //
-//   ir_q    the instruction
-//   a_q     the first operand: register A or the immediate value
-//   b_q     the second operand: the value of the destination register
-//   alu_q   the result of the ALU: a value on its way to a register, or
-//           the address of an access of data
+//   ir_q  the instruction
+//   a_q   the first operand: register A or the immediate value
+//   b_q   the second operand: the value of the destination register
+//   alu_q the result of the ALU: a value on its way to a register, or
+//         the address of an access of data
 //
 // The ALU has the one adder of the CPU. It does the arithmetic of the
 // instructions, the addresses of data, the targets of jumps, and ip + 4.
@@ -49,9 +49,9 @@
 //
 // The control block below decides, for the state and the instruction,
 // what the datapath does in this clock. The blocks after it do it.
-// The lines of the instruction cache and the rows of the array of the dot
-// products (CPU_IC_LINES and CPU_DOT_ROWS of asc.h); a layout run may try
-// other numbers
+
+// Lines of the instruction cache and rows of the array of the dot products
+// (CPU_IC_LINES and CPU_DOT_ROWS of asc.h); a layout run may try other numbers
 `ifndef ASC_IC_LINES
 `define ASC_IC_LINES 4
 `endif
@@ -88,8 +88,14 @@ module asc_cpu #(
     input  logic [7:0]   io_rdata,
     // While stop is high the CPU waits between two instructions
     input  logic         stop,
+    // The safe start (the pin SAFE_N, read at the reset): while safe is
+    // high the instruction cache stays empty and every fetch carries its
+    // address, whatever a program writes to the bits C and F of cr0. A
+    // chip with a fault in the cache then still runs every program,
+    // slower. cr0 reads back as it was written.
+    input  logic         safe,
     // A clock with cache_flush high empties the instruction cache: the
-    // RP2040 has changed memory, or wants to see every fetch again
+    // bridge has changed memory, or wants to see every fetch again
     input  logic         cache_flush,
     output logic         boundary,
     output logic         retired,
@@ -106,55 +112,55 @@ module asc_cpu #(
     output logic [1:0]   dbg_cr0_high
 );
     // Opcodes without bit 7, which selects the immediate form
-    localparam logic [6:0] OP_HLT  = 7'h00;
-    localparam logic [6:0] OP_NOP  = 7'h01;
-    localparam logic [6:0] OP_CLI  = 7'h02;
-    localparam logic [6:0] OP_STI  = 7'h03;
-    localparam logic [6:0] OP_IRET = 7'h04;
-    localparam logic [6:0] OP_INT  = 7'h05;
-    localparam logic [6:0] OP_INB  = 7'h06;
-    localparam logic [6:0] OP_OUTB = 7'h07;
-    localparam logic [6:0] OP_MFC  = 7'h08;
-    localparam logic [6:0] OP_MTC  = 7'h09;
-    localparam logic [6:0] OP_MOV  = 7'h10;
-    localparam logic [6:0] OP_LIH  = 7'h11;
-    localparam logic [6:0] OP_PUSH = 7'h12;
-    localparam logic [6:0] OP_POP  = 7'h13;
-    localparam logic [6:0] OP_SR   = 7'h14;
-    localparam logic [6:0] OP_SRH  = 7'h15;
-    localparam logic [6:0] OP_SRB  = 7'h16;
-    localparam logic [6:0] OP_LR   = 7'h18;
-    localparam logic [6:0] OP_LRH  = 7'h19;
-    localparam logic [6:0] OP_LRB  = 7'h1a;
-    localparam logic [6:0] OP_LRHU = 7'h1d;
-    localparam logic [6:0] OP_LRBU = 7'h1e;
-    localparam logic [6:0] OP_ADD  = 7'h20;
-    localparam logic [6:0] OP_ADC  = 7'h21;
-    localparam logic [6:0] OP_SUB  = 7'h22;
-    localparam logic [6:0] OP_SBB  = 7'h23;
-    localparam logic [6:0] OP_CMP  = 7'h24;
-    localparam logic [6:0] OP_AND  = 7'h25;
-    localparam logic [6:0] OP_TEST = 7'h26;
-    localparam logic [6:0] OP_OR   = 7'h27;
-    localparam logic [6:0] OP_XOR  = 7'h28;
-    localparam logic [6:0] OP_NOT  = 7'h29;
-    localparam logic [6:0] OP_SHL  = 7'h2a;
-    localparam logic [6:0] OP_SHR  = 7'h2b;
-    localparam logic [6:0] OP_SAR  = 7'h2c;
-    localparam logic [6:0] OP_MUL  = 7'h2d;
-    localparam logic [6:0] OP_DOT4 = 7'h2e;
+    localparam logic [6:0] OP_HLT    = 7'h00;
+    localparam logic [6:0] OP_NOP    = 7'h01;
+    localparam logic [6:0] OP_CLI    = 7'h02;
+    localparam logic [6:0] OP_STI    = 7'h03;
+    localparam logic [6:0] OP_IRET   = 7'h04;
+    localparam logic [6:0] OP_INT    = 7'h05;
+    localparam logic [6:0] OP_INB    = 7'h06;
+    localparam logic [6:0] OP_OUTB   = 7'h07;
+    localparam logic [6:0] OP_MFC    = 7'h08;
+    localparam logic [6:0] OP_MTC    = 7'h09;
+    localparam logic [6:0] OP_MOV    = 7'h10;
+    localparam logic [6:0] OP_LIH    = 7'h11;
+    localparam logic [6:0] OP_PUSH   = 7'h12;
+    localparam logic [6:0] OP_POP    = 7'h13;
+    localparam logic [6:0] OP_SR     = 7'h14;
+    localparam logic [6:0] OP_SRH    = 7'h15;
+    localparam logic [6:0] OP_SRB    = 7'h16;
+    localparam logic [6:0] OP_LR     = 7'h18;
+    localparam logic [6:0] OP_LRH    = 7'h19;
+    localparam logic [6:0] OP_LRB    = 7'h1a;
+    localparam logic [6:0] OP_LRHU   = 7'h1d;
+    localparam logic [6:0] OP_LRBU   = 7'h1e;
+    localparam logic [6:0] OP_ADD    = 7'h20;
+    localparam logic [6:0] OP_ADC    = 7'h21;
+    localparam logic [6:0] OP_SUB    = 7'h22;
+    localparam logic [6:0] OP_SBB    = 7'h23;
+    localparam logic [6:0] OP_CMP    = 7'h24;
+    localparam logic [6:0] OP_AND    = 7'h25;
+    localparam logic [6:0] OP_TEST   = 7'h26;
+    localparam logic [6:0] OP_OR     = 7'h27;
+    localparam logic [6:0] OP_XOR    = 7'h28;
+    localparam logic [6:0] OP_NOT    = 7'h29;
+    localparam logic [6:0] OP_SHL    = 7'h2a;
+    localparam logic [6:0] OP_SHR    = 7'h2b;
+    localparam logic [6:0] OP_SAR    = 7'h2c;
+    localparam logic [6:0] OP_MUL    = 7'h2d;
+    localparam logic [6:0] OP_DOT4   = 7'h2e;
     localparam logic [6:0] OP_POPCNT = 7'h2f;
-    localparam logic [6:0] OP_JMP  = 7'h30;
-    localparam logic [6:0] OP_CALL = 7'h31;
-    localparam logic [6:0] OP_RET  = 7'h32;
-    localparam logic [6:0] OP_MFA   = 7'h60;
-    localparam logic [6:0] OP_MTA   = 7'h61;
-    localparam logic [6:0] OP_DOTV  = 7'h62;
-    localparam logic [6:0] OP_DOTM  = 7'h63;
-    localparam logic [6:0] OP_LEARN = 7'h64;
-    localparam logic [6:0] OP_XSH   = 7'h65;
-    localparam logic [6:0] OP_SSAT  = 7'h66;
-    localparam logic [6:0] OP_USAT  = 7'h67;
+    localparam logic [6:0] OP_JMP    = 7'h30;
+    localparam logic [6:0] OP_CALL   = 7'h31;
+    localparam logic [6:0] OP_RET    = 7'h32;
+    localparam logic [6:0] OP_MFA    = 7'h60;
+    localparam logic [6:0] OP_MTA    = 7'h61;
+    localparam logic [6:0] OP_DOTV   = 7'h62;
+    localparam logic [6:0] OP_DOTM   = 7'h63;
+    localparam logic [6:0] OP_LEARN  = 7'h64;
+    localparam logic [6:0] OP_XSH    = 7'h65;
+    localparam logic [6:0] OP_SSAT   = 7'h66;
+    localparam logic [6:0] OP_USAT   = 7'h67;
 
     // The conditional jumps are the opcodes 0x40 to 0x49, and the
     // conditional sets 0x50 to 0x59: the low 4 bits select the condition
@@ -203,8 +209,8 @@ module asc_cpu #(
     localparam logic [7:0] VEC_INT        = 8'd6;
 
     localparam logic [31:0] RESET_IP    = 32'h8080_0000;
-    localparam logic [5:0]  RESET_FLAGS = 6'b000010;  // Z alone: kernel mode, interrupts off
-    localparam logic [5:0]  RESET_CR0   = 6'b000100;  // F alone: no paging, every fetch carries its address, no cache
+    localparam logic [5:0]  RESET_FLAGS = 6'b000010; // Z alone: kernel mode, interrupts off
+    localparam logic [5:0]  RESET_CR0   = 6'b000100; // F alone: no paging, no cache, no "next word"
 
     // The header of a request of the CPU itself for a word of a page
     // table or of the vector table: a read of 4 bytes in kernel mode
@@ -232,52 +238,52 @@ module asc_cpu #(
         S_DECODE,
         S_READ_B,
         S_EXEC,
-        S_SHIFT,       // one bit of a shift
-        S_SHIFT_END,   // alu_q takes the shifted value
-        S_MUL,         // one bit of a multiplication
-        S_DOT_MUL,     // the array: the cells multiply
-        S_DOT_SUM,     // the array: the sums go down the rows
-        S_DOT_ADD,     // the array: the sum of a row is added to its register
-        S_WRITE_SP,    // pop: the stack pointer
-        S_WRITE_LR,    // call: the return address
-        S_WRITE_CTRL,  // mov to a control register
+        S_SHIFT,      // one bit of a shift
+        S_SHIFT_END,  // alu_q takes the shifted value
+        S_MUL,        // one bit of a multiplication
+        S_DOT_MUL,    // the array: the cells multiply
+        S_DOT_SUM,    // the array: the sums go down the row
+        S_DOT_ADD,    // the array: the sum of a row is added to its register
+        S_WRITE_SP,   // pop: the stack pointer
+        S_WRITE_LR,   // call: the return address
+        S_WRITE_CTRL, // mov to a control register
         S_WRITE,
         S_RETIRE,
         // The states below are newer than the debug port, which shows the
         // number of the state: the numbers above stay as they were
-        S_POP,         // popcnt: one bit is counted
-        S_DOT_READ,    // dotv, dotm: b_q takes the register that the sum of a row is for
-        S_DOT_STORE    // learn: the weights take what the cells have worked out
+        S_POP,        // popcnt: one bit is counted
+        S_DOT_READ,   // dotv, dotm: b_q takes the register that the sum of a row is for
+        S_DOT_STORE   // learn: the weights take what the cells have worked out
     } state_t;
 
     // The first input of the ALU
     typedef enum logic [2:0] {
-        X_B,     // b_q
-        X_A,     // a_q
-        X_IP,    // ip
-        X_ACC2,  // alu_q times 2
-        X_ACC,   // alu_q
+        X_B,    // b_q
+        X_A,    // a_q
+        X_IP,   // ip
+        X_ACC2, // alu_q times 2
+        X_ACC,  // alu_q
         X_ZERO
     } x_sel_t;
 
     // The second input of the ALU
     typedef enum logic [2:0] {
-        Y_A,       // a_q
-        Y_A_IF_B,  // a_q if the top bit of b_q is set, zero otherwise
-        Y_IMM,     // the immediate value
-        Y_IMM4,    // the immediate value times 4
+        Y_A,      // a_q
+        Y_A_IF_B, // a_q if the top bit of b_q is set, zero otherwise
+        Y_IMM,    // the immediate value
+        Y_IMM4,   // the immediate value times 4
         Y_FOUR,
         Y_ONES,
-        Y_MISC,    // a value that only one instruction uses (misc below)
+        Y_MISC,   // a value that only one instruction uses (misc below)
         Y_ZERO
     } y_sel_t;
 
     typedef enum logic [2:0] {
         B_HOLD,
-        B_REG,  // takes a register
-        B_SHL,  // moves left by one bit
-        B_SHR,  // moves right by one bit; a zero enters
-        B_SAR   // moves right by one bit; the sign stays
+        B_REG, // takes a register
+        B_SHL, // moves left by one bit
+        B_SHR, // moves right by one bit; a zero enters
+        B_SAR  // moves right by one bit; the sign stays
     } b_sel_t;
 
     // The register that is read
@@ -310,49 +316,49 @@ module asc_cpu #(
 
     // What the request on the bus is for
     typedef enum logic [1:0] {
-        FOR_ACCESS,    // the access itself
-        FOR_PTE_TOP,   // the entry of the top page table
-        FOR_PTE_LEAF,  // the entry of the second page table
-        FOR_VECTOR     // the address of a handler
+        FOR_ACCESS,   // the access itself
+        FOR_PTE_TOP,  // the entry of the top page table
+        FOR_PTE_LEAF, // the entry of the second page table
+        FOR_VECTOR    // the address of a handler
     } bus_for_t;
 
     typedef enum logic [1:0] {
-        TRAP_EXCPT,  // an exception: the instruction did not finish
-        TRAP_INT,    // the instruction int, which finishes as it traps
-        TRAP_IRQ     // an interrupt of a device
+        TRAP_EXCPT, // an exception: the instruction did not finish
+        TRAP_INT,   // the instruction int, which finishes as it traps
+        TRAP_IRQ    // an interrupt of a device
     } trap_kind_t;
 
     /* Registers */
 
-    state_t      state_q;
-    logic [31:0] ip_q;
-    logic [5:0]  flags_q;
-    logic [5:0]  cr0_q;
+    state_t       state_q;
+    logic [31:0]  ip_q;
+    logic [5:0]   flags_q;
+    logic [5:0]   cr0_q;
     logic [383:0] regs_dbg;
-    logic [31:0] cr1_q;
-    logic [31:0] cr2_q;
+    logic [31:0]  cr1_q;
+    logic [31:0]  cr2_q;
     logic [31:12] cr3_q;
-    logic [5:0]  cr4_q;
-    logic [26:0] cr5_q;
-    logic        dbg_lock_q;    // cr8
-    logic        halted_q;
-    logic        double_fault_q;
-    logic        fetch_run_q;   // the next fetch may ask for "the next word"
-    logic        ip_set_q;      // the instruction has set ip itself, or keeps it
+    logic [5:0]   cr4_q;
+    logic [26:0]  cr5_q;
+    logic         dbg_lock_q;  // cr8
+    logic         halted_q;
+    logic         double_fault_q;
+    logic         fetch_run_q; // the next fetch may ask for "the next word"
+    logic         ip_set_q;    // the instruction has set ip itself, or keeps it
 
-    logic [31:0] ir_q;
-    logic [31:0] a_q;
-    logic [31:0] b_q;
-    logic [31:0] alu_q;
-    logic        c_q;           // carry and overflow of the operation, on their way to flags
-    logic        o_q;
-    logic [4:0]  cnt_q;         // steps left of a shift, of mul, of popcnt, or of the array
-    acc_t        acc_q;
-    bus_for_t    bus_for_q;
-    trap_kind_t  trap_kind_q;
-    logic [19:0] walk_pfn_q;    // from the top entry: the page of the second table
-    logic        walk_w_q;      // and the two permissions
-    logic        walk_u_q;
+    logic [31:0]  ir_q;
+    logic [31:0]  a_q;
+    logic [31:0]  b_q;
+    logic [31:0]  alu_q;
+    logic         c_q;         // carry and overflow of the operation, on their way to flags
+    logic         o_q;
+    logic [4:0]   cnt_q;       // steps left of a shift, of mul, of popcnt, or of the array
+    acc_t         acc_q;
+    bus_for_t     bus_for_q;
+    trap_kind_t   trap_kind_q;
+    logic [19:0]  walk_pfn_q;  // from the top entry: the page of the second table
+    logic         walk_w_q;    // and the two permissions
+    logic         walk_u_q;
 
     /* The instruction */
 
@@ -391,7 +397,7 @@ module asc_cpu #(
     logic        wb_bus;
     logic        flags_we;
     logic        ir_we;
-    logic        ic_take;     // the instruction comes from the cache
+    logic        ic_take;  // the instruction comes from the cache
     logic        ic_hit;
     logic        ic_fill;
     logic        ic_flush;
@@ -404,21 +410,21 @@ module asc_cpu #(
     logic        dot_first;
     logic        dot_step;
     logic [3:1]  dot_take;
-    logic        dot_own;     // the cells multiply their own weights and inputs
+    logic        dot_own;  // the cells multiply their own weights and inputs
     logic        dot_learn;
     logic        dot_half;
     logic        dot_load;
     logic        dot_shift;
     logic        dot_store;
-    logic [1:0]  dot_row;     // the row that the cells work on
-    logic [3:0]  row_code;    // the register that takes the sum of that row
+    logic [1:0]  dot_row;  // the row that the cells work on
+    logic [3:0]  row_code; // the register that takes the sum of that row
 
     logic        trap;
     trap_kind_t  trap_kind;
     logic [7:0]  trap_vec;
-    logic [7:0]  trap_num;   // the number of an int
-    logic        trap_mem;   // an exception of an access: cr2 takes the address
-    logic        trap_p;     // the bits of the cause
+    logic [7:0]  trap_num; // the number of an int
+    logic        trap_mem; // an exception of an access: cr2 takes the address
+    logic        trap_p;   // the bits of the cause
     logic [1:0]  trap_lvl;
     logic        trap_m;
     logic [2:0]  trap_stat;
@@ -523,8 +529,8 @@ module asc_cpu #(
     // control register. A program that writes instructions and runs them
     // must pass one of these in between; any trap does.
     always_comb begin
-        ic_fill  = ir_we && !ic_take && cr0_q[CR0_C];
-        ic_flush = rst || !cr0_q[CR0_C] || cache_flush || trap ||
+        ic_fill  = ir_we && !ic_take && cr0_q[CR0_C] && !safe;
+        ic_flush = rst || !cr0_q[CR0_C] || safe || cache_flush || trap ||
                    (state_q == S_WRITE_CTRL) || (state_q == S_EXEC && op == OP_IRET);
     end
 
@@ -570,16 +576,16 @@ module asc_cpu #(
 
         // The condition of a conditional jump or set
         case (op[3:0])
-            4'd0:    cond = flag_z;                         // equal
-            4'd1:    cond = !flag_z;                        // not equal
-            4'd2:    cond = (flag_s != flag_o);             // less
-            4'd3:    cond = (flag_s == flag_o);             // greater or equal
-            4'd4:    cond = flag_z || (flag_s != flag_o);   // less or equal
-            4'd5:    cond = !flag_z && (flag_s == flag_o);  // greater
-            4'd6:    cond = flag_c;                         // below
-            4'd7:    cond = !flag_c;                        // above or equal
-            4'd8:    cond = flag_c || flag_z;               // below or equal
-            4'd9:    cond = !flag_c && !flag_z;             // above
+            4'd0:    cond = flag_z;                        // equal
+            4'd1:    cond = !flag_z;                       // not equal
+            4'd2:    cond = (flag_s != flag_o);            // less
+            4'd3:    cond = (flag_s == flag_o);            // greater or equal
+            4'd4:    cond = flag_z || (flag_s != flag_o);  // less or equal
+            4'd5:    cond = !flag_z && (flag_s == flag_o); // greater
+            4'd6:    cond = flag_c;                        // below
+            4'd7:    cond = !flag_c;                       // above or equal
+            4'd8:    cond = flag_c || flag_z;              // below or equal
+            4'd9:    cond = !flag_c && !flag_z;            // above
             default: cond = 1'b0;
         endcase
     end
@@ -608,7 +614,7 @@ module asc_cpu #(
         tlb_refused = (flags_q[FLAG_U] && !tlb_user) || (acc_q == ACC_WRITE && !tlb_writable);
         pte_refused = (flags_q[FLAG_U] && !bus_rdata[PTE_U]) || (acc_q == ACC_WRITE && !bus_rdata[PTE_W]);
 
-        fetch_next = (acc_q == ACC_FETCH) && fetch_run_q && !cr0_q[CR0_F];
+        fetch_next = (acc_q == ACC_FETCH) && fetch_run_q && !cr0_q[CR0_F] && !safe;
 
         // A write to cr7 loads a translation for the page of cr2
         if (state_q == S_WRITE_CTRL) begin
@@ -721,8 +727,10 @@ module asc_cpu #(
 
             S_FETCH: begin
                 // A word that the cache holds needs neither a translation
-                // nor the bus
-                if (ic_hit) begin
+                // nor the bus. A cache that is off is not believed: its
+                // hit counts for nothing, so a cache with a fault cannot
+                // feed the machine under the safe start
+                if (ic_hit && cr0_q[CR0_C] && !safe) begin
                     ir_we   = 1'b1;
                     ic_take = 1'b1;
                     state_d = S_DECODE;
@@ -767,7 +775,7 @@ module asc_cpu #(
                     trap_vec = VEC_TLB_MISS;
                     trap_mem = 1'b1;
                 end else if (cr3_q[31:23] != 9'd0) begin
-                    // A page table lies in RAM, the first 8 MB of physical memory
+                    // A page table is in RAM, the first 8 MB of physical memory
                     trap     = 1'b1;
                     trap_vec = VEC_PAGE_FAULT;
                     trap_mem = 1'b1;
@@ -850,7 +858,7 @@ module asc_cpu #(
                                 trap   = 1'b1;
                                 trap_p = 1'b1;
                             end else begin
-                                // The access starts again and finds the translation
+                                // The access starts again with the translation
                                 tlb_load = 1'b1;
                                 state_d  = S_XLATE;
                             end
@@ -879,7 +887,7 @@ module asc_cpu #(
                     trap     = 1'b1;
                     trap_vec = VEC_INVALID;
                 end else if ((dec_privileged || (dec_array && !cr0_q[CR0_A])) && flags_q[FLAG_U]) begin
-                    // The registers of the array are the kernel's until it sets cr0.A
+                    // The array's registers are the kernel's until cr0.A is set
                     trap     = 1'b1;
                     trap_vec = VEC_PRIVILEGED;
                 end else begin
@@ -912,7 +920,7 @@ module asc_cpu #(
                         state_d = S_RETIRE;
                     end
 
-                    // ip takes cr1; the block below gives flags and cr0 their part
+                    // ip takes cr1; flags and cr0 change in the block below
                     OP_IRET: begin
                         alu_x_sel = X_ZERO;
                         alu_y_sel = Y_MISC;
@@ -1265,7 +1273,7 @@ module asc_cpu #(
             S_WRITE_CTRL: begin
                 case (rb)
                     4'd0: begin
-                        // The TLB holds translations made under the old settings
+                        // The TLB holds translations from the old settings
                         tlb_flush = (cr0_q[CR0_P] != alu_q[CR0_P]) || (cr0_q[CR0_S] != alu_q[CR0_S]);
                     end
                     4'd3: begin
@@ -1462,7 +1470,7 @@ module asc_cpu #(
             default:  alu_y = 32'd0;
         endcase
 
-        // inb takes the number of the port from register A, outb from register B
+        // inb takes the number of the port from register A, outb from B
         io_port  = (op == OP_INB) ? a_q[7:0] : b_q[7:0];
         io_wdata = a_q[7:0];
     end
@@ -1525,7 +1533,7 @@ module asc_cpu #(
             S_SHIFT: begin
                 c_q <= (op == OP_SHL) ? b_q[31] : b_q[0];
             end
-            // shl sets O if the top bit of the result differs from C; sar clears it
+            // shl sets O if the top bit of the result is not C; sar clears O
             S_SHIFT_END: begin
                 if (op == OP_SHL) begin
                     o_q <= b_q[31] ^ c_q;
@@ -1594,9 +1602,9 @@ module asc_cpu #(
         end else begin
             state_q <= state_d;
 
-            // The page after this one may be anywhere in memory
-            // The RP2040 has not seen a word that came from the cache, so
-            // the fetch after it carries its address
+            // The page after this one may be anywhere in memory, and the bridge
+            // has not seen a word that came from the cache: in both cases the
+            // fetch after this one carries its address
             if (ir_we) begin
                 fetch_run_q <= !ic_take && (ip_q[11:0] != 12'hffc);
             end
@@ -1631,7 +1639,7 @@ module asc_cpu #(
                         OP_STI: begin
                             flags_q[FLAG_I] <= 1'b1;
                         end
-                        // All of flags, so sp may name the other stack pointer from now on
+                        // All of flags: sp may now name the other stack pointer
                         OP_IRET: begin
                             flags_q      <= cr4_q;
                             cr0_q[CR0_T] <= 1'b0;
@@ -1652,7 +1660,7 @@ module asc_cpu #(
                         4'd3:    cr3_q <= alu_q[31:12];
                         4'd4:    cr4_q <= alu_q[5:0];
                         4'd5:    cr5_q <= {alu_q[26:24], 1'b0, alu_q[22:0]};
-                        // One value locks the debug port, and only a reset opens it
+                        // One value locks the debug port; only a reset opens it
                         4'd8: begin
                             if (alu_q == DBG_LOCK_KEY) begin
                                 dbg_lock_q <= 1'b1;
@@ -1696,7 +1704,10 @@ module asc_cpu #(
         dbg      = {double_fault_q, halted_q, state_q, cr0_q[3:0], flags_q, cr5_q, ir_q, ip_q};
         dbg_regs = {26'd0, cr4_q, cr3_q, 12'd0, cr2_q, cr1_q, regs_dbg};
 
-        dbg_locked   = dbg_lock_q;
+        // The port is locked from the very clock of the write that locks
+        // it, so that its output register never takes one more bit
+        dbg_locked   = dbg_lock_q ||
+                       (!trap && state_q == S_WRITE_CTRL && rb == 4'd8 && alu_q == DBG_LOCK_KEY);
         dbg_cr0_high = cr0_q[CR0_A:CR0_C];
     end
 endmodule

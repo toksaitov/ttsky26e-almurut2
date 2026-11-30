@@ -8,16 +8,16 @@
 //
 // Ports of the CPU's port space:
 //
-//   0x60 read    the byte (the CPU reads scancode); io_read with this
-//                port clears W
-//   0x64 read    the status (the CPU reads status)
-//   0x64 write   a byte with bit 1 set clears O
+//   0x60 read  the byte (the CPU reads scancode); io_read with this
+//              port clears W
+//   0x64 read  the status (the CPU reads status)
+//   0x64 write a byte with bit 1 set clears O
 //
 // The status:
 //
-//   bit 0  W (waiting)  a byte has come and has not been read
-//   bit 1  O (overrun)  a byte has taken the place of one that was not
-//                       read
+//   bit 0 W (waiting) a byte has come and has not been read
+//   bit 1 O (overrun) a byte has taken the place of one that was not
+//                     read
 //
 // Two events in one clock are settled so that nothing is lost. A byte
 // that comes while the CPU reads the data port: the CPU gets the old
@@ -32,7 +32,7 @@ module asc_kbdc (
     input  logic       io_write,
     input  logic [7:0] io_port,
     /* verilator lint_off UNUSEDSIGNAL */
-    input  logic [7:0] io_wdata,  // only bit 1 means something to this device
+    input  logic [7:0] io_wdata, // only bit 1 means something to this device
     /* verilator lint_on UNUSEDSIGNAL */
     output logic [7:0] scancode,
     output logic [7:0] status,

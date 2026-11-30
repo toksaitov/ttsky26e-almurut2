@@ -1,10 +1,10 @@
-// A word of 32 flops that takes d in a clock with we high, for the caches.
+// A word of the instruction cache: 32 flops that take d when we is high.
 //
 // A flop with an enable is a flop and a multiplexer for every bit. Here
 // the word has a gate in its clock, which saves the multiplexers, a third
-// of the area of a cache. The gate is a cell of the sky130 library, which
+// of the area of the cache. The gate is a cell of the sky130 library, which
 // a simulator and an FPGA do not have; they get the flop with an enable,
-// which does the same. The flops have no reset: a cache reads a word only
+// which does the same. The flops have no reset: the cache reads a word only
 // after it has written it.
 module asc_word (
     input  logic        clk,

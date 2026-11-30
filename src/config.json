@@ -34,10 +34,27 @@
   "SIGNOFF_SDC_FILE": "dir::signoff.sdc",
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
-  "//": "Almurut II: 0.15, as with 0.1 a path from the gated clock of the instruction cache to the clock of the rest missed",
-  "//": "the hold time of the fastest corner by 10 ps in a layout of the array with two rows of cells.",
-  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.15,
-  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
+  "//": "Almurut II, second revision: 0.3 after placement and 0.15 after global routing. The first revision had 0.15 and",
+  "//": "0.05 and kept 0.079 ns of hold in the fastest corner; these margins keep more than 0.17 ns in all nine corners.",
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.3,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.15,
+
+  "//": "SYNTH_CLK_DRIVING_CELL - Almurut II, second revision: the clock pin is driven like the other pins of the chip,",
+  "//": "through a gate of the size of an and2_2, so that timing sees the real rise time of the clock at the pin.",
+  "SYNTH_CLK_DRIVING_CELL": "sky130_fd_sc_hd__and2_2/X",
+
+  "//": "RUN_POST_GRT_DESIGN_REPAIR, RUN_POST_GRT_RESIZER_TIMING - Almurut II, second revision: the slew, load and timing",
+  "//": "repairs run once more on the wires of the global routing, which are longer than the estimate of the placement.",
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "RUN_POST_GRT_RESIZER_TIMING": true,
+
+  "//": "Repair limits in percent of the library's limits - Almurut II, second revision: tighter than the defaults, so",
+  "//": "that the repairs leave fewer slow edges. With them the longest path of the slowest corner takes 23.8 ns",
+  "//": "(42.0 MHz) instead of 26.1 ns, and the typical corner 12.5 ns (79.8 MHz).",
+  "DESIGN_REPAIR_MAX_SLEW_PCT": 30,
+  "DESIGN_REPAIR_MAX_CAP_PCT": 30,
+  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 20,
+  "GRT_DESIGN_REPAIR_MAX_CAP_PCT": 20,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "RUN_LINTER": 1,

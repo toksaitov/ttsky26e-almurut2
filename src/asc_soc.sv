@@ -2,44 +2,46 @@
 // has of its own (the interrupt controller, the timer, and the keyboard
 // controller with the receiver of the keyboard), and the debug port.
 // Memory and the other devices are on the far side of the bus unit, in
-// the RP2040.
+// the bridge.
 //
 //                    +-------+   ports   +------+
 //    bus unit <----> |  CPU  | <-------> | PIT  | --+
 //                    +-------+           | KBDC | --+--> PIC --> CPU
 //                                        +------+   |
-//    interrupt line of the RP2040 ------------------+
+//    interrupt line of the bridge ------------------+
 //
 // The timer steps once in every 256 clocks.
 //
-// The debug port lets the RP2040 look into a chip that does not answer
-// on the bus. It shows 643 bits, one at a time, on dbg_do:
+// The debug port lets the bridge look into a chip that does not answer
+// on the bus. It shows 644 bits, one at a time, on dbg_do:
 //
-//   bits 31:0     ip
-//   bits 63:32    the instruction
-//   bits 90:64    cr5, the cause of the last trap
-//   bits 96:91    flags
-//   bits 100:97   cr0, its bits 3 to 0
-//   bits 105:101  the state of the CPU
-//   bit  106      the CPU is halted
-//   bit  107      the CPU has stopped after a double fault
-//   bits 110:108  the status of the last transaction on the bus
-//   bits 126:111  the state of the bus unit (dbg of asc_bus.sv)
-//   bit  127      the CPU is between two instructions
-//   bits 383:128  r0 to r7, 32 bits each
-//   bits 415:384  fp
-//   bits 447:416  the stack pointer of kernel mode
-//   bits 479:448  lr
-//   bits 511:480  cr6, the stack pointer of user mode
-//   bits 543:512  cr1, the address to continue at after the last trap
-//   bits 575:544  cr2, the address of the last memory fault
-//   bits 607:576  cr3, the address of the top page table
-//   bits 639:608  cr4, the flags before the last trap
+//   bits 31:0    ip
+//   bits 63:32   the instruction
+//   bits 90:64   cr5, the cause of the last trap
+//   bits 96:91   flags
+//   bits 100:97  cr0, its bits 3 to 0
+//   bits 105:101 the state of the CPU
+//   bit  106     the CPU is halted
+//   bit  107     the CPU has stopped after a double fault
+//   bits 110:108 the status of the last transaction on the bus
+//   bits 126:111 the state of the bus unit (dbg of asc_bus.sv)
+//   bit  127     the CPU is between two instructions
+//   bits 383:128 r0 to r7, 32 bits each
+//   bits 415:384 fp
+//   bits 447:416 the stack pointer of kernel mode
+//   bits 479:448 lr
+//   bits 511:480 cr6, the stack pointer of user mode
+//   bits 543:512 cr1, the address to continue at after the last trap
+//   bits 575:544 cr2, the address of the last memory fault
+//   bits 607:576 cr3, the address of the top page table
+//   bits 639:608 cr4, the flags before the last trap
 //
-//   bit  640      the port is locked
-//   bit  641      bit C of cr0: the instruction cache is on
-//   bit  642      bit A of cr0: programs in user mode may use the array
-//                 of the dot products
+//   bit  640     the port is locked
+//   bit  641     bit C of cr0: the instruction cache is on
+//   bit  642     bit A of cr0: programs in user mode may use the array
+//                of the dot products
+//   bit  643     the chip has taken the safe start (the pin SAFE_N was
+//                low at the reset)
 //
 // The bits after these read 0. The bits from 128 on leave the registers
 // through a selector of their own, and the CPU does not know of it: a
@@ -54,7 +56,7 @@
 //
 // A rise of dbg_ck with dbg_di high selects bit 0, and a rise with
 // dbg_di low selects the next bit. While stop is high the CPU waits
-// between two instructions, so the bits belong to one moment. The RP2040
+// between two instructions, so the bits belong to one moment. The bridge
 // drives the clock of the chip, so it can lower stop for a few clocks
 // and let one instruction run.
 //
@@ -75,8 +77,10 @@ module asc_soc (
     input  logic [2:0]  bus_status,
     input  logic [31:0] bus_rdata,
     input  logic [15:0] bus_dbg,
-    // The interrupt line of the RP2040, filtered
+    // The interrupt line of the bridge, filtered
     input  logic        irq_rp,
+    // The safe start, as the top module read it at the reset
+    input  logic        safe,
     // The keyboard, straight from the pins
     input  logic        kbd_clk_async,
     input  logic        kbd_data_async,
@@ -123,7 +127,7 @@ module asc_soc (
     logic [511:0] cpu_dbg_regs;
     logic         cpu_dbg_locked;
     logic [1:0]   cpu_dbg_cr0_high;
-    logic [642:0] dbg_word;
+    logic [643:0] dbg_word;
     logic [9:0]   dbg_index_q;
     logic         dbg_bit;
     logic         dbg_do_q;
@@ -141,31 +145,32 @@ module asc_soc (
     logic         dbg_di_sync_q;
 
     asc_cpu cpu (
-        .clk        (clk),
-        .rst        (rst),
-        .bus_start  (bus_start),
-        .bus_idle   (bus_idle),
-        .bus_hdr    (bus_hdr),
-        .bus_addr   (bus_addr),
-        .bus_wdata  (bus_wdata),
-        .bus_status (bus_status),
-        .bus_rdata  (bus_rdata),
-        .irq        (irq),
-        .irq_vec    (irq_vec),
-        .irq_ack    (irq_ack),
-        .io_port    (io_port),
-        .io_read    (io_read),
-        .io_write   (io_write),
-        .io_wdata   (io_wdata),
-        .io_rdata   (io_rdata),
-        .stop       (stop_sync_q),
+        .clk          (clk),
+        .rst          (rst),
+        .bus_start    (bus_start),
+        .bus_idle     (bus_idle),
+        .bus_hdr      (bus_hdr),
+        .bus_addr     (bus_addr),
+        .bus_wdata    (bus_wdata),
+        .bus_status   (bus_status),
+        .bus_rdata    (bus_rdata),
+        .irq          (irq),
+        .irq_vec      (irq_vec),
+        .irq_ack      (irq_ack),
+        .io_port      (io_port),
+        .io_read      (io_read),
+        .io_write     (io_write),
+        .io_wdata     (io_wdata),
+        .io_rdata     (io_rdata),
+        .stop         (stop_sync_q),
+        .safe         (safe),
         // The start of a read of the debug port empties the cache
-        .cache_flush (dbg_ck_sync_q && !dbg_ck_last_q && dbg_di_sync_q),
-        .boundary   (cpu_boundary),
-        .retired    (unused_cpu_retired),
-        .dbg        (cpu_dbg),
-        .dbg_regs   (cpu_dbg_regs),
-        .dbg_locked (cpu_dbg_locked),
+        .cache_flush  (dbg_ck_sync_q && !dbg_ck_last_q && dbg_di_sync_q),
+        .boundary     (cpu_boundary),
+        .retired      (unused_cpu_retired),
+        .dbg          (cpu_dbg),
+        .dbg_regs     (cpu_dbg_regs),
+        .dbg_locked   (cpu_dbg_locked),
         .dbg_cr0_high (cpu_dbg_cr0_high)
     );
 
@@ -220,7 +225,7 @@ module asc_soc (
     );
 
     always_comb begin
-        // What the CPU reads from a port; a port that no device has reads as zero
+        // What the CPU reads from a port; a port of no device reads as zero
         case (io_port)
             PORT_PIC_DATA:  io_rdata = pic_imr;
             PORT_PIT_DATA:  io_rdata = pit_cnt_low;
@@ -237,16 +242,16 @@ module asc_soc (
 `endif
 
         // An open port shows a 0 in bit 640
-        dbg_word = {cpu_dbg_cr0_high, cpu_dbg_locked, cpu_dbg_regs, cpu_boundary, bus_dbg, bus_status, cpu_dbg};
+        dbg_word = {safe, cpu_dbg_cr0_high, cpu_dbg_locked, cpu_dbg_regs, cpu_boundary, bus_dbg, bus_status, cpu_dbg};
         if (cpu_dbg_locked) begin
             dbg_bit = (dbg_index_q == 10'd640);
         end else begin
-            dbg_bit = (dbg_index_q < 10'd643) ? dbg_word[dbg_index_q] : 1'b0;
+            dbg_bit = (dbg_index_q < 10'd644) ? dbg_word[dbg_index_q] : 1'b0;
         end
         dbg_do   = dbg_do_q;
     end
 
-    // The inputs need no reset: they fill from the pins in two clocks
+    // The inputs need no reset: they fill from the pins in three clocks
     always_ff @(posedge clk) begin
         stop_meta_q   <= stop_async;
         stop_sync_q   <= stop_meta_q;

@@ -3,9 +3,9 @@ project:
   title:        "Almurut II"
   author:       "Dmitrii Toksaitov"
   discord:      ""
-  description:  "A 32-bit teaching computer with its own instruction set and an AI accelerator for neural networks"
+  description:  "The SoC of ASC2, a 32-bit computer that runs Linux, with its own instruction set, named Alm, an AI accelerator, and its own Unix-like kernel, named Rach2"
   language:     "SystemVerilog"
-  clock_hz:     12500000
+  clock_hz:     0
 
   # How many tiles the design occupies
   tiles: "8x2"
@@ -41,7 +41,7 @@ pinout:
   ui[0]: "ACK"
   ui[1]: "IRQ"
   ui[2]: "DBG_CK"
-  ui[3]: ""
+  ui[3]: "SAFE_N"
   ui[4]: "DBG_DI"
   ui[5]: "KBD_CLK"
   ui[6]: "KBD_DATA"
@@ -53,7 +53,7 @@ pinout:
   uo[2]: "UIO_OE"
   uo[3]: "FRAME"
   uo[4]: ""
-  uo[5]: ""
+  uo[5]: "BUS_OFF"
   uo[6]: ""
   uo[7]: ""
 
